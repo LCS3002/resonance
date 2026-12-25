@@ -1,7 +1,7 @@
 services:
   frontend:
     build:
-      context: ./vary-interactive-3d-helmet-sho
+      context: ./frontend
       dockerfile: Dockerfile.prod
     ports:
       - "3000:80"

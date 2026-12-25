@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 
 app = FastAPI(
     title="Resonance",
-    description="GAN-loop neural emotion scoring for conversational ad placement",
+    description="Ad generation agent with emotion scoring and gradient feedback",
     version="0.2.0",
 )
 
@@ -43,7 +43,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-_FRONTEND = Path(__file__).parents[1] / "vary-interactive-3d-helmet-sho"
+_FRONTEND = Path(__file__).parents[1] / "frontend"
 if _FRONTEND.exists():
     app.mount("/static", StaticFiles(directory=str(_FRONTEND)), name="static")
 

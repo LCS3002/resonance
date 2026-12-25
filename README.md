@@ -1,155 +1,105 @@
-<div align="center">
+# Resonance
 
-# 🧠 Resonance
+**An AI agent that writes ads, scores their emotional pull, and rewrites them.**
 
-### Neural Ad Intelligence — generate ad creative, score it against predicted brain engagement, and deploy only what activates.
+You give it a brief and a target emotion. It drafts copy and a visual, scores both with open models, and feeds the result back into one automatic revision.
 
-*Built for **Cursor × Thrad London 2026***
+Built at **Cursor × Thrad, London, May 2026**.
 
-`FastAPI` · `LangGraph` · `Claude` · `RoBERTa GoEmotions` · `Three.js` · `fMRI brain encoding`
-
-</div>
+`Python` · `FastAPI` · `LangGraph` · `Claude` · `RoBERTa` · `CLIP` · `Three.js`
 
 ---
 
-## What it does
-
-Resonance is a closed-loop ad creative engine. You give it a brief; it generates ad copy, **scores that copy against a brain-engagement model trained on real fMRI data**, reads the emotional signal with a transformer, computes which exact words help or hurt the target emotion via **gradient saliency**, and feeds that back to rewrite a stronger ad — all visualised on a live 3D brain that lights up the regions your copy activates.
+## How it works
 
 ```
-Brief  ─►  Generate  ─►  Neural Eval  ─►  Gradient Feedback  ─►  Refined Ad
-            (Claude)      (fMRI + GoEmotions)   (saliency)         (Claude)
-                              │
-                              ▼
-                    3D brain lights up the
-                    language / visual / prefrontal
-                    regions the copy activates
+Brief ─► Parse ─► Concept ─► Copy + image ─► Score ─► Refine both ─► Format
+         (S0)      (S1)        (S2)           (S3)       (S4)          (S5)
 ```
 
----
+| Stage | Model | Job |
+|---|---|---|
+| **S0** Parse | Claude Haiku | Turns the brief into brand, platform and target emotion |
+| **S0b** Infer | Claude Sonnet | Picks the target emotion if you leave the choice to the agent |
+| **S1** Concept | Claude Sonnet | Sets one creative concept that later stages must keep |
+| **S2** Generate | Sonnet (copy), Haiku (image) | Drafts copy and an SVG visual in parallel |
+| **S3** Score | RoBERTa, CLIP | Scores both drafts and builds one feedback block |
+| **S4** Refine | Sonnet (copy), Haiku (image) | Revises copy and image prompt in parallel |
+| **S5** Format | Claude Haiku | Trims copy that is too long for the platform |
 
-## Why it's interesting
+Each stage is streamed to the browser as it finishes.
 
-| | |
-|---|---|
-| 🧬 **Grounded in real fMRI** | Engagement scoring uses per-voxel Pearson-r weights from the **Algonauts 2025** brain-encoding challenge — not a black-box heuristic. |
-| 🎯 **Dual emotion signal** | fMRI region activation **and** a RoBERTa **GoEmotions** classifier independently cross-validate the emotional read of every ad. |
-| 🔬 **Gradient saliency loop** | Token-level input-gradient attribution finds the exact words pulling *away* from the target emotion, then feeds Claude a structured rewrite hint. |
-| ⚡ **15ms scoring** | The neural scorer alone runs in ~15ms — fast enough for real-time ad serving, decoupled from generation latency. |
-| 🧠 **Live brain viz** | A Three.js `fsaverage5` cortical mesh pulses the language / visual / prefrontal regions your winning ad activates. |
-| 🔌 **Zero API key** | Routes Claude calls through the local **Claude Code CLI** (`claude -p`) — runs fully on your own session auth. |
+## Scoring
 
----
+| Model | Origin | Used for |
+|---|---|---|
+| [`SamLowe/roberta-base-go_emotions`](https://huggingface.co/SamLowe/roberta-base-go_emotions) | Meta's RoBERTa, fine-tuned on Google's GoEmotions | Emotion of the copy |
+| [`openai/clip-vit-base-patch32`](https://huggingface.co/openai/clip-vit-base-patch32) | OpenAI's CLIP | Emotion of the visual |
 
-## Architecture
+- **Seven ad emotions:** FOMO, curiosity, fear, excitement, trust, pride and delight. For copy, each one is approximated by two GoEmotions labels.
+- **Gradient saliency:** the target emotion is backpropagated to the input embeddings, which shows how strongly each word influences the score.
+- **Weighted feedback:** whichever of copy or image is further from the target gets more weight in the revision.
 
-```
-resonance/
-├── api/                          # FastAPI backend
-│   ├── main.py                   # Routes incl. SSE streaming pipeline
-│   ├── agent.py                  # Campaign orchestration
-│   ├── agent_langgraph.py        # LangGraph agent: S0→S1→S2→S3 state machine
-│   ├── agent_tools.py            # image_gen (SVG via Claude) + platform constraints
-│   ├── claude_local.py           # Claude CLI wrapper — no API key needed
-│   ├── scoring/
-│   │   ├── pipeline.py           # Weighted ensemble: Algonauts 50 / TribeV2 30 / Custom 20
-│   │   ├── algonauts_scorer.py   # Real fMRI weights + SBERT embeddings
-│   │   ├── tribe_scorer.py       # Meta TribeV2 brain encoder
-│   │   ├── goemotion_scorer.py   # RoBERTa GoEmotions (28-class)
-│   │   ├── saliency.py           # Gradient-based counterfactual feedback
-│   │   ├── moondream.py          # Optional image→emotion VLM bridge
-│   │   └── emotion.py            # Region → emotion mapping
-│   └── generation/creative.py    # Claude copy generation + Tavily brand research
-├── vary-interactive-3d-helmet-sho/
-│   ├── index.html                # 3D brain frontend + streaming demo UI
-│   └── brain_mesh.json           # Pre-computed fsaverage5 cortical mesh
-├── flows/                        # End-to-end flow traces (file:line maps)
-└── start.bat                     # One-command launcher
-```
+## Brain-response experiments
 
-### The agent (LangGraph)
+The first hackathon version also tried to score ads with models of brain activity: Meta's TRIBE v2, a scorer based on our own fMRI fits, and a custom encoder. Each one fell back to a mock score when its weights were missing, so we replaced all three with RoBERTa and CLIP.
 
-A 4-state machine — the eval pipeline drives termination, the agent only consumes a `feedback: str` and doesn't care where it came from:
+The experiments continued separately in [SOMA](https://github.com/LCS3002/soma), a brain encoder written from the TRIBE v2 paper and benchmarked on public fMRI data. The 3D brain in the interface is a visual effect driven by the emotion scores. It does not show predicted brain activity.
 
-| State | Model | Job |
-|-------|-------|-----|
-| **S0 Intake** | Haiku | Parse brief → `{brand, platform, target_emotion, narrative, mode}` |
-| **S1 Generate** | Sonnet | Cold generation → `{headline, body, cta, image_prompt}` |
-| **S2 Refine** | Sonnet | Rewrite using gradient-saliency feedback |
-| **S3 Format** | Haiku | Enforce platform char limits (FB/IG/Twitter) |
+## Run it
 
-### The scoring ensemble
-
-```
-combined_score = 0.50 · Algonauts(fMRI)  +  0.30 · TribeV2  +  0.20 · Custom
-```
-
-Each model returns activation across three regions — **language** (Broca/Wernicke), **visual** (occipital), **prefrontal** (DLPFC/OFC) — which map to an emotion profile and drive the brain visualisation. Models gracefully fall back to a deterministic mock scorer when checkpoints are unavailable.
-
----
-
-## Quickstart
+You need Python 3.11+, Docker, and the [Claude Code](https://claude.com/claude-code) CLI, logged in. All Claude calls go through that session, so no API key is needed.
 
 ```bash
-# 1. Install
 pip install -r api/requirements.txt
-
-# 2. Launch (kills stale servers, starts backend, opens browser)
-start.bat              # Windows
-# or
-python -m uvicorn api.main:app --host 0.0.0.0 --port 8000
+python -m api.scripts.download_models    # once: RoBERTa and CLIP weights
 ```
 
-Open **http://localhost:8000** → click **Run Campaign** → watch the timeline fill in as the ad is generated, scored, and refined.
+**Windows:** `./dev.ps1` starts the API and the frontend. Open http://localhost:5173.
 
-> **No `ANTHROPIC_API_KEY`?** No problem. `claude_local.py` routes every model call through your local Claude Code CLI session — no key required.
+**macOS and Linux:**
 
----
+```bash
+python -m uvicorn api.main:app --port 8000
+docker compose -f docker-compose.dev.yml up --build
+```
 
 ## API
 
 | Endpoint | Method | Purpose |
-|----------|--------|---------|
-| `/api/campaign/stream` | POST | **SSE** — streams initial draft → eval → refined winner as each stage completes |
-| `/api/campaign` | POST | Full pipeline: brief → 3 scored variants |
-| `/api/agent/campaign` | POST | LangGraph agent: S0→S1→eval→S2→S3 |
-| `/api/generate-visual` | POST | Generate a single SVG ad mockup |
-| `/api/brain-mesh` | GET | Serve the fsaverage5 cortical mesh |
-| `/api/health` · `/api/debug` | GET | Liveness + environment check |
+|---|---|---|
+| `/api/campaign/stream` | POST | Runs the pipeline and streams each stage (SSE) |
+| `/api/campaign` | POST | Runs the pipeline and returns the final result |
+| `/api/generate-visual` | POST | Creates one SVG visual |
+| `/api/health` | GET | Shows whether RoBERTa and CLIP are loaded |
+| `/api/brain-mesh` | GET | Serves the 3D mesh for the interface |
 
 ```bash
 curl -X POST http://localhost:8000/api/campaign \
   -H "Content-Type: application/json" \
-  -d '{"brief":"premium noise-cancelling headphones for remote workers","target_emotion":"premium"}'
+  -d '{"brief": "Noise-cancelling headphones for remote workers, Instagram", "target_emotion": "trust", "mode": "text+image"}'
 ```
 
----
+## Limits
 
-## Measured performance
+- The scores estimate emotional tone. They have not been tested against real ad performance.
+- Saliency measures how much a word matters, not whether it helps or hurts.
+- The agent makes one revision and does not loop until a score is reached.
 
-| Metric | Value |
-|--------|-------|
-| Brief → 3 scored variants | **~38s** end-to-end |
-| Neural scoring (no LLM) | **~15ms** per call |
-| Winner emotion-profile match | **0.97** cosine alignment |
-| Streaming first-paint (initial draft) | **~20s** (vs 70s monolithic) |
+## Structure
 
-The SSE pipeline (`/api/campaign/stream`) parallelises SVG generation with saliency computation and streams each stage, so the first ad appears in ~20s instead of waiting for the entire chain.
+```
+api/
+├── main.py               FastAPI routes
+├── agent_langgraph.py    Pipeline S0 to S5
+├── agent_tools.py        SVG generation and platform limits
+├── prompts/              Versioned prompts for each stage
+└── scoring/              RoBERTa, CLIP, saliency and feedback
+frontend/                 Three.js interface (Vite)
+```
 
----
+`FLOWS.md` files next to the code describe each part in detail.
 
-## Tech stack
+## Team
 
-**Backend** FastAPI · LangGraph · Anthropic Claude (Opus/Sonnet/Haiku) · PyTorch · sentence-transformers · Tavily
-**Models** Algonauts 2025 fMRI weights · Meta TribeV2 · RoBERTa GoEmotions (`SamLowe/roberta-base-go_emotions`) · Moondream2 (optional)
-**Frontend** Three.js · vanilla JS · Server-Sent Events
-**Integrations** Model Context Protocol (MCP) · Alpic · Overmind
-
----
-
-<div align="center">
-
-**Team Resonance** — Lorenz · Kaya · Dmytro
-*Cursor × Thrad London 2026*
-
-</div>
+[Lorenz Huber](https://github.com/LCS3002) · [Kaya Claridge](https://github.com/kayaclaridge-sys) · [Dmytro Syzonenko](https://github.com/Vinuitik)
