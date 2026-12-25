@@ -4,29 +4,9 @@ function escHtml(s) {
   return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
 
-function scorePillClass(s) {
-  if (s >= 0.65) return 'good';
-  if (s >= 0.50) return 'mid';
-  return 'low';
-}
-
-function regionBarsHtml(rs) {
-  return ['language','visual','prefrontal'].map(r =>
-    `<div class="region-bar-row">
-      <span class="region-bar-label">${r}</span>
-      <div class="region-bar-track">
-        <div class="region-bar-fill fill-${r}" style="width:${Math.round((rs[r]||0)*100)}%"></div>
-      </div>
-    </div>`
-  ).join('');
-}
-
-function fillTimelineSlot(slotId, draft, neural, emotion, isWinner) {
+function fillTimelineSlot(slotId, draft, isWinner) {
   const slot = document.getElementById(slotId);
   if (!slot) return;
-  const score = (neural || {}).combined_score || 0;
-  const rs    = (neural || {}).region_scores  || {};
-  const pc    = scorePillClass(score);
   const label = isWinner
     ? '<div class="tl-label refined">Winner <span class="tl-deploy-badge">Deploy →</span></div>'
     : '<div class="tl-label">Draft</div>';
@@ -41,14 +21,7 @@ function fillTimelineSlot(slotId, draft, neural, emotion, isWinner) {
         <div class="ad-copy-body">${escHtml(draft.body || '')}</div>
         <div class="ad-copy-footer">
           <span class="ad-copy-cta">${escHtml(draft.cta || 'Learn more')}</span>
-          <span class="ad-score-pill ${pc}">${Math.round(score * 100)}</span>
         </div>
-      </div>
-      <div class="ad-meta">
-        <div class="ad-meta-emotion">
-          ${emotion ? `<span class="emotion-tag">${escHtml(emotion)}</span>` : ''}
-        </div>
-        <div class="region-bars">${regionBarsHtml(rs)}</div>
       </div>
     </div>`;
 }
@@ -188,7 +161,7 @@ export function initDemoOverlay() {
 
             if (evt.node === 's2_parallel') {
               // Initial copy + image arrive together
-              fillTimelineSlot('slot-initial', d.copy, null, null, false);
+              fillTimelineSlot('slot-initial', d.copy, false);
               if (d.image?.image_url) {
                 const v = document.getElementById('visual-initial');
                 if (v) v.innerHTML = `<img src="${d.image.image_url}" style="width:100%;height:100%;object-fit:cover;display:block;" />`;
@@ -202,7 +175,7 @@ export function initDemoOverlay() {
 
             if (evt.node === 's4_parallel') {
               // Refined copy + image arrive together
-              fillTimelineSlot('slot-refined', d.refined_copy, null, null, true);
+              fillTimelineSlot('slot-refined', d.refined_copy, true);
               if (d.refined_image?.image_url) {
                 const v = document.getElementById('visual-refined');
                 if (v) v.innerHTML = `<img src="${d.refined_image.image_url}" style="width:100%;height:100%;object-fit:cover;display:block;" />`;

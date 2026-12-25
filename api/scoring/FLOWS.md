@@ -13,7 +13,7 @@ copy_text = f"{headline}. {body}"
        { curiosity, desire, excitement, nervousness, surprise, realization }
   └─ GoEmotionScorer.predict(copy_text)          goemotion_scorer.py:74
        → (profile_label, confidence)
-       maps 6 labels → 5 profiles via PROFILE_TO_GOEMOTION
+       maps 6 labels → 7 profiles via PROFILE_TO_GOEMOTION
 
 PROFILE_TO_GOEMOTION at goemotion_scorer.py:26
 TARGET_LABELS (28-class index) at goemotion_scorer.py:17
@@ -39,7 +39,7 @@ image_url (SVG data URI or http)
   └─ CLIPScorer.score_image_url(image_url)       clip_scorer.py:score_image_url
        decode base64 or fetch → PIL Image
        CLIP image encoder → cosine sim vs emotion text embeddings
-       → { aspirational: float, trustworthy: float, ... }
+       → { fomo: float, curiosity: float, ... }
   └─ CLIPScorer.top_emotion(scores)
        → (emotion_name, score)
 

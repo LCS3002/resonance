@@ -38,7 +38,7 @@ class BriefState(TypedDict):
     brand_name:     str
     brand_mission:  str
     platform:       str
-    target_emotion: str   # aspirational|trustworthy|urgent|playful|premium
+    target_emotion: str   # fomo|curiosity|fear|excitement|trust|pride|delight
     raw_brief:      str
 
 

@@ -7,9 +7,6 @@ python-dotenv>=1.0.0
 # Agent graph
 langgraph>=0.2.0
 
-# Brand research (optional — skipped if TAVILY_API_KEY not set)
-tavily-python>=0.3.0
-
 # Tracing (optional — skipped if OVERMIND_API_KEY not set)
 overmind>=0.1.0
 
